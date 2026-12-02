@@ -1,0 +1,114 @@
+! ==============================================================================
+! File:        Varactor.mac
+! Description: 3D coupled-field electromechanical C-V analysis of a MEMS
+!              parallel-plate varactor using TRANS126 transducers (EMTGEN).
+! ==============================================================================
+/COM
+*SET,W,200
+*SET,t,2.5
+*SET,L,50
+*SET,e,10
+*SET,h,2.5
+*SET,V,40                     ! Управляющее напряжение, В
+
+/PREP7
+
+!---------------------------- СВОЙСТВА КРЕМНИЯ ---------------------------------
+ET,1,SOLID185
+MP,EX,1,169e3                 ! МПа
+MP,PRXY,1,0.066
+MP,DENS,1,2.329e-15           ! кг/(мкм)^3
+
+!--------------------- СВОЙСТВА ВОЗДУШНОГО ПРОМЕЖУТКА --------------------------
+EMUNIT,EPZRO,8.854e-6         ! пФ/мкм
+
+!-------------------------- ГЕОМЕТРИЧЕСКАЯ МОДЕЛЬ ------------------------------
+BLC5,0,0,W,W,t
+BLC4,W/2,-W/2,-e,W+L,t
+BLC4,W/2,W/2,-W-L,-e,t
+BLC4,-W/2,W/2,e,-W-L,t
+BLC4,-W/2,-W/2,W+L,e,t
+BLC4,W/2,W/2+L,-W*0.75,-e,t
+BLC4,-W/2-L, W/2,e,-W*0.75,t
+BLC4,-W/2,-W/2-L, W*0.75,e,t
+BLC4,W/2+L,-W/2,-e,W*0.75,t
+VSEL,ALL
+VOVLAP,ALL
+
+!------------------------ КОНЕЧНО-ЭЛЕМЕНТНАЯ МОДЕЛЬ ----------------------------
+MSHAPE,0,3D
+MSHKEY,1
+VSEL,S,LOC,Z,0,t
+TYPE,1
+MAT,1
+VMESH,ALL
+
+!--------------------- ГЕНЕРАЦИЯ ПРЕОБРАЗОВАТЕЛЕЙ TRANS126 ---------------------
+ASEL,S,AREA,,98,,,
+ASEL,A,AREA,,104,,,
+ASEL,A,AREA,,114,,,
+ASEL,A,AREA,,128,,,
+ASEL,A,AREA,,133,,,
+ASEL,A,AREA,,137,,,
+ASEL,A,AREA,,141,,,
+ASEL,A,AREA,,144,,,
+ASEL,A,AREA,,147,,,
+NSLA,S,
+cm,SURFACE,node
+EMTGEN,'SURFACE','EMTELM','EMTPNO','UZ',-h,,-1690,,,,
+
+!---------------------------- ГРАНИЧНЫЕ УСЛОВИЯ --------------------------------
+cmsel,s,EMTPNO
+D,ALL,ALL
+alls
+
+cmsel,s,SURFACE
+CP,1,VOLT,ALL
+*GET,N1,NODE,,NUM,MIN
+D,N1,VOLT,V
+alls
+
+ASEL,S,AREA,,35,,,
+ASEL,A,AREA,,39,,,
+ASEL,A,AREA,,48,,,
+ASEL,A,AREA,,52,,,
+NSLA,S,
+D,ALL,ALL,0
+
+!---------------------------- СТАТИЧЕСКИЙ АНАЛИЗ -------------------------------
+ALLSEL,ALL
+ANTYPE,0
+FINISH
+
+/SOL
+deltim,0.1
+neqit,V
+nlgeom,on
+time,V
+kbc,0
+OUTRES,ALL,ALL
+solve
+fini
+
+!-------------------------- ПРОСМОТР РЕЗУЛЬТАТОВ -------------------------------
+/POST1
+ESEL,S,TYPE,,2
+*DIM,CAP_ARRAY,ARRAY,400
+*DIM,VOLT_ARRAY,ARRAY,400
+
+*DO,i,1,400
+    set,,i
+    etable,CAP1,nmisc,7
+    ssum
+    *GET,TOTCAP,SSUM,,ITEM,CAP1
+    *SET,CAP_ARRAY(i),TOTCAP
+    *GET,V_ACROSS,NODE,N1,VOLT,,,
+    *SET,VOLT_ARRAY(i),V_ACROSS
+*ENDDO
+
+/XRANGE,0,40
+/axlab,x,V, Volts             ! Подпись оси X
+/axlab,y,C(V),pF              ! Подпись оси Y
+*vplot,VOLT_ARRAY,CAP_ARRAY
+/YRANGE,0.05,0.2
+/REPLOT

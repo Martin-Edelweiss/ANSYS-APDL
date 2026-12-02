@@ -1,0 +1,150 @@
+! ==============================================================================
+! File:        Modal.mac
+! Description: 3D Prestressed modal analysis of a piezoelectric multimorph
+!              cantilever actuator using SOLID5 coupled-field elements.
+! ==============================================================================
+/batch,list
+/title, Модальный анализ пьезоэлектрического мультиморфного актюатора
+/nopr
+/com,
+
+/PREP7
+
+!---------------------- ПАРАМЕТРЫ ГЕОМЕТРИЧЕСКОЙ МОДЕЛИ ------------------------
+L  = 100e-3                        ! Длина структуры, м
+W  = 20e-3                         ! Ширина структуры, м
+H1 = 2e-3                          ! Толщина пьезоэлектрического слоя, м
+H2 = 8e-3                          ! Толщина нижнего металлического слоя, м
+H3 = 12e-3                         ! Толщина верхнего металлического слоя, м
+
+!-------------------------------- НАГРУЗКИ -------------------------------------
+V  = 20                            ! Напряжение, В
+
+!-------------------------- СВОЙСТВА ПЬЕЗОЭЛЕКТРИКА ----------------------------
+E1    = 35.3e9                     ! Модуль Юнга (Young's modulus), N/m^2
+NU12  = 0.383                      ! Коэффициент Пуассона (Poisson's ratio)
+G12   = 0.775e9                    ! Модуль сдвига, N/m^2
+d31   = 200e-12                    ! Piezoelectric strain coefficients, C/N
+d32   = 300e-12
+d33   = 425e-12
+ept33 = 2325                       ! Относительная проницаемость
+
+!-------------------------- ГЕОМЕТРИЧЕСКАЯ МОДЕЛЬ ------------------------------
+block,0,L,0,H1,0,W                 ! Пьезоэлектрический слой
+block,0,L,H1,H3,0,W                ! Верхний металлический слой
+block,0,L,0,-H2,0,W                ! Нижний металлический слой
+esize, H1                          ! Specify the element length
+
+vsel,all
+vglue,all                          ! Glue layers
+
+!---------------------------- КОНЕЧНЫЕ ЭЛЕМЕНТЫ --------------------------------
+ET,1,SOLID5,3                      ! 3-D COUPLED-FIELD SOLID
+ET,2,SOLID5,2                      ! 3-D COUPLED-FIELD SOLID
+
+!------------------------ МАТРИЦЫ СВОЙСТВ МАТЕРИАЛА ----------------------------
+/COM,   [s11 s13 s12  0  0  0 ]        [ 0 d31  0 ]      [ep11  0    0  ]
+/COM,   [s13 s33 s13  0  0  0 ]        [ 0 d33  0 ]      [  0  ep33  0  ]
+/COM,   [s12 s13 s11  0  0  0 ]        [ 0 d31  0 ]      [  0   0   ep11]
+/COM,   [ 0   0   0  s44 0  0 ]        [d15 0   0 ]
+/COM,   [ 0   0   0   0 s44 0 ]        [ 0  0  d15]
+/COM,   [ 0   0   0   0  0 s66]        [ 0  0   0 ]
+
+mp,DENS,1,7750
+
+TB,ANEL,1                          ! DEFINE STRUCTURAL TABLE
+TBDATA,1,12.6E10,7.95E10,8.41E10   ! INPUT [C] MATRIX
+TBDATA,7,12.6E10, 8.41E10
+TBDATA,12,12.6E10
+TBDATA,16,2.3E10
+TBDATA,19,2.3E10
+TBDATA,21,2.3E10
+
+!tb,PIEZ,1,,,1                     ! Piezoelectric strain matrix
+!tbda,2,d31
+!tbda,5,d33
+!tbda,8,d32
+
+TB,PIEZ,1                          ! DEFINE PIEZ. TABLE
+TBDATA,6,17                        ! E61 PIEZOELECTRIC CONSTANT
+TBDATA,11,17                       ! E52 PIEZOELECTRIC CONSTANT
+TBDATA,13,-6.5                     ! E13 PIEZOELECTRIC CONSTANT
+TBDATA,14,-6.5                     ! E23 PIEZOELECTRIC CONSTANT
+TBDATA,15,23.3                     ! E33 PIEZOELECTRIC CONSTANT
+
+MP,PERX,1,1503                     ! PERMITTIVITY (X DIRECTION)
+MP,PERY,1,1503                     ! PERMITTIVITY (Y DIRECTION)
+MP,PERZ,1,1503                     ! PERMITTIVITY (Z DIRECTION)
+
+vsel,s,,,1
+vatt,1
+
+!----------------------- СВОЙСТВА МЕТАЛЛИЧЕСКИХ СЛОЕВ --------------------------
+mp,EX,2,70.3e9                     ! Young's modulus, N/m^2
+mp,PRXY,2,0.345
+mp,DENS,2,2690
+
+vsel,s,,,4
+vatt,2
+
+vsel,s,,,5
+vatt,2
+
+!----------------------------- СОЗДАНИЕ СЕТКИ ----------------------------------
+VSEL,s,,,1
+type,1
+MSHK,1                             ! MAPPED VOLUME MESH
+MSHA,0,3D                          ! USING HEX
+VMESH,ALL                          ! MESH ALL VOLUMES
+
+VSEL,s,,,4
+type,2
+MSHK,1                             ! MAPPED VOLUME MESH
+MSHA,0,3D                          ! USING HEX
+VMESH,ALL                          ! MESH ALL VOLUMES
+
+VSEL,s,,,5
+type,2
+MSHK,1                             ! MAPPED VOLUME MESH
+MSHA,0,3D                          ! USING HEX
+VMESH,ALL                          ! MESH ALL VOLUMES
+
+!---------------------------- ГРАНИЧНЫЕ УСЛОВИЯ --------------------------------
+nsel,s,loc,x,L
+*get,ntip,node,0,num,min           ! Get master node at beam tip
+
+nsel,s,loc,y,H1                    ! Define top electrode
+d,all,volt,V                       ! Apply voltage to top electrode
+nsel,s,loc,y,0                     ! Define bottom electrode
+d,all,volt,0                       ! Ground bottom electrode
+nsel,s,loc,x,0                     ! Clamp left end of bimorph
+d,all,ux,0,,,,uy,uz
+nsel,all
+fini
+
+!---------------------------- СТАТИЧЕСКИЙ АНАЛИЗ -------------------------------
+/SOLU                              ! Actuator simulation
+antype,static                      ! Static analysis
+solve
+fini
+
+!----------------------------- МОДАЛЬНЫЙ АНАЛИЗ --------------------------------
+/SOLU                              ! Actuator simulation
+antype,modal                       ! Modal analysis
+modopt,lanb,5
+mxpand
+pstres,on
+solve
+fini
+
+!-------------------------- ПРОСМОТР РЕЗУЛЬТАТОВ -------------------------------
+/com,
+/com, Actuator mode results:
+/com, - Calculated tip displacement Uy = %uy(ntip)% (m)
+/com, - Theoretical solution        Uy = %Uy_an% (m)
+fini
+
+/post1
+set,1,1
+pldisp,1
+fini

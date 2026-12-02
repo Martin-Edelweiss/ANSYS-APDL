@@ -1,0 +1,183 @@
+! ==============================================================================
+! File:        Switch.mac
+! Description: 2D Transient electromechanical pull-in and release analysis
+!              of a clamped-clamped RF MEMS capacitive switch.
+! ==============================================================================
+*SET,VLTG,20.0
+*SET,ESIZE,0.5
+*SET,BL,40
+*SET,BH,0.5
+*SET,GAP,0.7
+*SET,GAP0,0.6
+*SET,EPS0,8.854E-6
+
+/PREP7
+
+!---------------------------- СВОЙСТВА МАТЕРИАЛОВ ------------------------------
+EMUNIT,EPZRO,EPS0
+MP,EX,1,169E3
+MP,PRXY,1,0.25
+MP,PERX,2,1
+MP,EX,2,1E-5
+MP,PRXY,2,0.0
+MP,MU,3,0
+
+!---------------------------- КОНЕЧНЫЕ ЭЛЕМЕНТЫ --------------------------------
+ET,1,PLANE182,3,,2
+ET,2,PLANE223,1001,1,,1
+ET,3,CONTA178,,1
+R,1,-1690
+
+!-------------------------- ГЕОМЕТРИЧЕСКАЯ МОДЕЛЬ ------------------------------
+RECT,0,BL,GAP,GAP+BH
+RECT,0,BL,0,GAP+BH
+AOVLAP,ALL
+NUMMRG,KP
+ASEL,ALL
+
+ASEL,S,LOC,Y,GAP+BH/2
+AATT,1,,1
+ASEL,INVERT
+AATT,2,1,2
+CM,AREA1,AREA
+
+!------------------------ КОНЕЧНО-ЭЛЕМЕНТНАЯ МОДЕЛЬ ----------------------------
+ALLS
+ESIZE,ESIZE
+
+ASEL,S,MAT,,1
+MSHAPE,0,2D
+MSHKEY,2
+AMESH,ALL
+
+ASEL,S,MAT,,2
+MSHA,0,2D
+MSHMID,2
+LSEL,S,,,9,10
+LESIZE,ALL,,,1
+AMESH,ALL
+
+!--------------------------- КОНТАКТНЫЕ ЭЛЕМЕНТЫ -------------------------------
+TYPE,3
+MAT,3
+REAL,1
+*GET,NOMAX,NODE,0,NUM,MAX
+KN = BL/ESIZE
+K8 = NOMAX+1
+XL = 0
+
+*DO,I8,1,KN+1
+    N52 = K8
+    N53 = N52+1
+    N,N52,XL,GAP
+    N,N53,XL,GAP-GAP0
+    E,N53,N52
+    K8  = K8+2
+    XL  = XL+ESIZE
+*ENDDO
+
+NUMMRG,NODE
+ALLSEL,ALL
+
+!---------------------------- ГРАНИЧНЫЕ УСЛОВИЯ --------------------------------
+ESEL,S,TYPE,,2
+NSLE,S
+NSEL,R,LOC,Y,GAP
+CM,BNODE,NODE
+
+NSLE,S
+NSEL,R,LOC,Y,0
+D,ALL,VOLT,0
+
+ALLSEL,ALL
+NSEL,S,LOC,X,0
+NSEL,A,LOC,Y,0
+D,ALL,UX,0
+D,ALL,UY,0
+
+ALLSEL,ALL
+NSEL,S,LOC,X,BL
+D,ALL,UX,0
+
+ESEL,S,TYPE,,3
+NSLE,S
+NSEL,R,LOC,Y,GAP-GAP0
+D,ALL,ALL
+
+ALLSEL,ALL
+D,ALL,UZ
+FINISH
+SAVE
+
+/AUTO,1
+EPLOT
+
+!---------------------------- ПЕРЕХОДНЫЙ АНАЛИЗ --------------------------------
+/SOLU
+ANTYPE,TRANS
+NLGEOM,ON
+OUTRES,ALL,ALL
+RESCONTROL,,NONE
+TRNOPT,FULL
+TIMINT,OFF
+SSTIF,ON
+TIME,.0001
+NSUBST,1
+KBC,1
+ALLSEL
+CNVTOL,U,1,0.005,L2
+
+! Шаг 1: Начальное состояние (0 В)
+CMSEL,S,BNODE
+D,ALL,VOLT,0
+ALLSEL
+LSWRITE
+
+! Шаг 2: Подача напряжения (VLTG)
+TIMINT,ON
+TIME, 1
+NEQIT,200
+NSUBST, 400,800, 400
+AUTOTS,ON
+KBC,0
+NLGEOM,ON
+OUTRES,ALL,ALL
+CNVTOL,U,1,0.005,L2
+
+CMSEL,S,BNODE
+D,ALL,VOLT,VLTG
+ALLSEL,ALL
+LSWRITE
+
+! Шаг 3: Снятие напряжения (0 В)
+TIMINT,ON
+TIME,2
+NEQIT,200
+NSUBST, 400,800, 400
+AUTOTS,ON
+KBC,0
+NLGEOM,ON
+OUTRES,ALL,ALL
+CNVTOL,U,1,0.005,L2
+
+CMSEL,S,BNODE
+D,ALL,VOLT,0
+ALLSEL,ALL
+LSWRITE
+
+SAVE
+LSSOLVE,1,3,1
+FINISH
+
+!-------------------------- ПРОСМОТР РЕЗУЛЬТАТОВ -------------------------------
+/POST26
+NUMVAR,200
+ALLS
+NSEL,S,,,2
+NSOL,2,2,U,Y,UY
+NSOL,3,2,VOLT, ,VOLT
+XVAR,3
+PLVAR,2,
+/AXLAB,X,Voltage
+/AXLAB,Y,Deflection
+/REPLOT
